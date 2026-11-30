@@ -433,7 +433,11 @@
   .history-copy h3 { margin: 0 0 .25rem; font-size: 1rem; overflow-wrap: anywhere; }
   .history-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; }
   .history-description { min-width: 0; }
-  .history-delete { flex: 0 0 auto; color: var(--danger); min-height: 44px; }
+  .history-delete {
+    display: inline-flex; align-items: center; justify-content: center;
+    flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; color: var(--danger);
+    --action-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18M9%206V4h6v2M5%206l1%2015h12l1-15M10%2010v7m4-7v7%22%2F%3E%3C%2Fsvg%3E");
+  }
   .history-delete-confirm { padding: .8rem; border-top: 1px solid var(--border); background: var(--panel-2); }
   .history-delete-confirm p { margin: 0 0 .5rem; overflow-wrap: anywhere; }
   .history-delete-confirm button { min-height: 44px; }
@@ -901,7 +905,7 @@
     padding: .35rem .25rem; border: 0; border-radius: 4px;
     background: transparent; color: var(--accent); font-size: .88rem;
   }
-  .result-action::before {
+  .result-action::before, .history-delete::before {
     content: ""; display: inline-block; width: 1.25rem; height: 1.25rem; flex: none;
     background: currentColor;
     -webkit-mask: var(--action-icon) center / contain no-repeat;
@@ -2567,7 +2571,8 @@ function appendHistoryDelete(card, description, job) {
   const heading = document.createElement("div");
   heading.className = "history-heading";
   description.replaceWith(heading);
-  const button = historyButton("削除", "history-delete");
+  const button = historyButton("", "history-delete");
+  button.title = "生成結果を削除";
   button.setAttribute("aria-label", `${job.song_label || "曲"}の生成結果を削除`);
   button.setAttribute("aria-expanded", "false");
   heading.append(description, button);
