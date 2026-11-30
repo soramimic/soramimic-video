@@ -432,7 +432,7 @@
   .history-copy { min-width: 0; padding: .7rem; }
   .history-copy h3 { margin: 0 0 .25rem; font-size: 1rem; overflow-wrap: anywhere; }
   .history-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; }
-  .history-heading h3 { min-width: 0; }
+  .history-description { min-width: 0; }
   .history-delete { flex: 0 0 auto; color: var(--danger); min-height: 44px; }
   .history-delete-confirm { padding: .8rem; border-top: 1px solid var(--border); background: var(--panel-2); }
   .history-delete-confirm p { margin: 0 0 .5rem; overflow-wrap: anywhere; }
@@ -445,7 +445,7 @@
   }
   .history-status-done { color: var(--accent); }
   .history-status-error { color: var(--danger); }
-  .history-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .55rem; }
+  .history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin-top: .55rem; }
   .history-player-msg {
     position: absolute; right: .5rem; bottom: .5rem; left: .5rem; margin: 0; padding: .35rem;
     border-radius: 6px; background: #111827dd; color: #fff; font-size: .78rem; text-align: center;
@@ -916,6 +916,11 @@
   .save-menu > summary { list-style: none; }
   .save-menu > summary::-webkit-details-marker { display: none; }
   .save-menu > summary::after { content: " ▾"; font-size: .7rem; }
+  .edit-menu { position: relative; margin: 0; }
+  .edit-menu > summary { list-style: none; }
+  .edit-menu > summary::-webkit-details-marker { display: none; }
+  .edit-menu > summary::after { content: " ▾"; font-size: .7rem; }
+  .edit-options .result-action { display: flex; width: 100%; justify-content: flex-start; text-align: left; margin: 0; }
   .save-options {
     position: absolute; top: calc(100% + .25rem); left: 0; z-index: 20;
     width: 21rem; max-width: calc(100vw - 24px); max-height: min(70vh, 32rem);
@@ -2557,15 +2562,15 @@ let preparedHistoryShare = null;
 const historyDeleteStates = new Map();
 const historyDeletedIds = new Set();
 
-function appendHistoryDelete(card, title, job) {
+function appendHistoryDelete(card, description, job) {
   if (!job.id || !["done", "error", "canceled"].includes(job.status)) return;
   const heading = document.createElement("div");
   heading.className = "history-heading";
-  title.replaceWith(heading);
+  description.replaceWith(heading);
   const button = historyButton("削除", "history-delete");
   button.setAttribute("aria-label", `${job.song_label || "曲"}の生成結果を削除`);
   button.setAttribute("aria-expanded", "false");
-  heading.append(title, button);
+  heading.append(description, button);
   button.addEventListener("click", () => {
     if (historyDeleteStates.has(job.id)) return;
     const panel = document.createElement("div");
@@ -2746,7 +2751,10 @@ function historyCard(job, index) {
   const status = document.createElement("span");
   status.className = `history-status history-status-${job.status || "unknown"}`;
   status.textContent = historyStatusLabel(job);
-  copy.append(title, wordlist, created, status);
+  const description = document.createElement("div");
+  description.className = "history-description";
+  description.append(title, wordlist, created, status);
+  copy.appendChild(description);
   if (complete && job.wordlist_exhausted) {
     const notice = document.createElement("p");
     notice.className = "history-meta";
@@ -2802,7 +2810,7 @@ function historyCard(job, index) {
   mediaSlot.appendChild(thumb);
   main.append(mediaSlot, copy);
   card.appendChild(main);
-  appendHistoryDelete(card, title, job);
+  appendHistoryDelete(card, description, job);
   return card;
 }
 
