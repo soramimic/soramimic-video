@@ -431,6 +431,18 @@
   .history-media audio { display: block; width: calc(100% - 1rem); height: 3.5rem; }
   .history-copy { min-width: 0; padding: .7rem; }
   .history-copy h3 { margin: 0 0 .25rem; font-size: 1rem; overflow-wrap: anywhere; }
+  .history-description { min-width: 0; }
+  .history-delete {
+    display: inline-flex; align-items: center; justify-content: center;
+    flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0;
+    border: 0; background: transparent; color: var(--muted);
+    --action-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18M9%206V4h6v2M5%206l1%2015h12l1-15M10%2010v7m4-7v7%22%2F%3E%3C%2Fsvg%3E");
+  }
+  .history-delete:hover:not(:disabled) { color: var(--text); }
+  .history-delete-confirm { padding: .8rem; border-top: 1px solid var(--border); background: var(--panel-2); }
+  .history-delete-confirm p { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+  .history-delete-confirm button { min-height: 44px; }
+  .history-delete-error { color: var(--danger); }
   .history-meta { margin: .18rem 0; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
   .history-status {
     display: inline-block; margin-top: .2rem; padding: .12rem .45rem; border-radius: 999px;
@@ -438,7 +450,8 @@
   }
   .history-status-done { color: var(--accent); }
   .history-status-error { color: var(--danger); }
-  .history-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .55rem; }
+  .history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin-top: .55rem; }
+  .history-actions > .history-delete { flex: 0 0 44px; margin-inline-start: auto; }
   .history-player-msg {
     position: absolute; right: .5rem; bottom: .5rem; left: .5rem; margin: 0; padding: .35rem;
     border-radius: 6px; background: #111827dd; color: #fff; font-size: .78rem; text-align: center;
@@ -894,7 +907,7 @@
     padding: .35rem .25rem; border: 0; border-radius: 4px;
     background: transparent; color: var(--accent); font-size: .88rem;
   }
-  .result-action::before {
+  .result-action::before, .history-delete::before {
     content: ""; display: inline-block; width: 1.25rem; height: 1.25rem; flex: none;
     background: currentColor;
     -webkit-mask: var(--action-icon) center / contain no-repeat;
@@ -1363,7 +1376,7 @@
   </fieldset>
 </details>
 
-<details class="card" id="history"><summary>過去のジョブ</summary><div id="history-body"></div></details>
+<details class="card" id="history"><summary>過去のジョブ</summary><p id="history-message" class="hint" role="status" hidden></p><div id="history-body"></div></details>
 
 <nav class="site-links" aria-label="ご利用案内">
   <a href="/guidelines#singing-credits">歌声DB：波音リツ（カノン）</a>
@@ -2473,6 +2486,7 @@ async function fetchHistory() {
     });
     if (!res.ok) throw new Error("履歴を取得できませんでした");
     jobs = await res.json();
+    jobs = jobs.filter(job => !historyDeletedIds.has(job.id));
   } catch {
     const message = document.createElement("p");
     message.textContent = "履歴を取得できませんでした。もう一度お試しください。";
@@ -2480,7 +2494,7 @@ async function fetchHistory() {
     const retry = historyButton("再試行");
     retry.addEventListener("click", () => loadHistory().then(restoreJobProgress));
     const body = $("history-body");
-    if (activeHistoryPlayback || preparedHistorySave || preparedHistoryShare) {
+    if (activeHistoryPlayback || preparedHistorySave || preparedHistoryShare || historyDeleteStates.size) {
       body.querySelector(".history-load-error")?.remove();
       const error = document.createElement("div");
       error.className = "history-load-error";
@@ -2511,6 +2525,14 @@ function renderHistoryJobs(jobs) {
   keep(activeHistoryPlayback, activeHistoryPlayback?.media, "playback_url", disposeHistoryPlayback);
   keep(preparedHistorySave, preparedHistorySave?.button, "video_url", resetHistorySave);
   keep(preparedHistoryShare, preparedHistoryShare?.button, "video_url", resetHistoryShare);
+  for (const [id, state] of historyDeleteStates) {
+    const index = jobs.findIndex(job => job.id === id);
+    if (index >= 0 && previousList && state.card.parentElement === previousList) {
+      retained.set(index, state.card);
+    } else if (!state.busy) {
+      historyDeleteStates.delete(id);
+    }
+  }
   historyJobs = jobs;
   if (retained.size) {
     // Keep playing media and pending native-save controls connected to the document.
@@ -2538,6 +2560,114 @@ let historyJobs = [];
 let activeHistoryPlayback = null;
 let preparedHistorySave = null;
 let preparedHistoryShare = null;
+const historyDeleteStates = new Map();
+const historyDeletedIds = new Set();
+
+function appendHistoryDelete(card, copy, job) {
+  if (!job.id || !["done", "error", "canceled"].includes(job.status)) return;
+  let toolbar = copy.querySelector(".history-actions");
+  if (!toolbar) {
+    toolbar = document.createElement("div");
+    toolbar.className = "history-actions";
+    copy.appendChild(toolbar);
+  }
+  const button = historyButton("", "history-delete");
+  button.title = "生成結果を削除";
+  button.setAttribute("aria-label", `${job.song_label || "曲"}の生成結果を削除`);
+  button.setAttribute("aria-expanded", "false");
+  toolbar.appendChild(button);
+  button.addEventListener("click", () => {
+    if (historyDeleteStates.has(job.id)) return;
+    const panel = document.createElement("div");
+    panel.className = "history-delete-confirm";
+    panel.id = `history-delete-${job.id}`;
+    button.setAttribute("aria-controls", panel.id);
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-label", "生成結果の削除確認");
+    const question = document.createElement("p");
+    question.textContent = `「${job.song_label || "曲"}」の生成結果を削除しますか？`;
+    const hint = document.createElement("p");
+    hint.className = "history-meta";
+    hint.textContent = "この結果の動画・音声・保存データを削除します。ダウンロード済みのファイルは残ります。削除は取り消せません。";
+    const actions = document.createElement("div");
+    actions.className = "history-actions";
+    const cancel = historyButton("キャンセル");
+    const confirm = historyButton("削除する", "btn-danger");
+    const error = document.createElement("p");
+    error.className = "history-delete-error";
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    const state = { card, button, panel, cancel, confirm, error, busy: false };
+    historyDeleteStates.set(job.id, state);
+    cancel.addEventListener("click", () => {
+      if (state.busy) return;
+      historyDeleteStates.delete(job.id);
+      panel.remove();
+      button.disabled = false;
+      button.setAttribute("aria-expanded", "false");
+      button.focus();
+    });
+    confirm.addEventListener("click", () => deleteHistoryResult(job, state));
+    actions.append(cancel, confirm);
+    panel.append(question, hint, actions, error);
+    card.appendChild(panel);
+    button.disabled = true;
+    button.setAttribute("aria-expanded", "true");
+    cancel.focus();
+  });
+}
+
+async function deleteHistoryResult(job, state) {
+  if (state.busy) return;
+  state.busy = true;
+  state.panel.setAttribute("aria-busy", "true");
+  state.cancel.disabled = state.confirm.disabled = true;
+  state.confirm.textContent = "削除中…";
+  state.error.hidden = true;
+  try {
+    const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, {
+      method: "DELETE", headers: headers(), signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok && res.status !== 404) {
+      throw new Error(res.status === 409 ? "作成が終了してから削除してください。"
+        : "削除できませんでした。もう一度お試しください。");
+    }
+    historyDeletedIds.add(job.id);
+    historyDeleteStates.delete(job.id);
+    if (activeHistoryPlayback?.jobId === job.id) disposeHistoryPlayback();
+    if (preparedHistorySave?.jobId === job.id) resetHistorySave();
+    if (preparedHistoryShare?.jobId === job.id) resetHistoryShare();
+    if (showBuilderVideo.jobId === job.id) {
+      globalThis.VideoOperations?.cancelAction($("share-save"));
+      if (resultDownloadAbort) resultDownloadAbort.abort();
+      if (resultDownloadObjectUrl) URL.revokeObjectURL(resultDownloadObjectUrl);
+      resultDownloadObjectUrl = "";
+      freshBuilderVideo();
+      releaseBuilderDone();
+      showBuilderVideo.jobId = null;
+    }
+    renderHistoryJobs(historyJobs.filter(item => item.id !== job.id));
+    const message = $("history-message");
+    message.hidden = false;
+    message.textContent = res.status === 202
+      ? "履歴から削除しました。保存ファイルの削除を処理中です。"
+      : "生成結果を削除しました。";
+    const next = $("history-body").querySelector(".history-delete, button, a");
+    if (next) next.focus();
+    else $("history").querySelector("summary").focus();
+  } catch (error) {
+    state.error.textContent = error.name === "TimeoutError"
+      ? "削除の完了を確認できませんでした。もう一度お試しください。"
+      : error.message || "削除できませんでした。通信状態を確認してください。";
+    state.error.hidden = false;
+  } finally {
+    state.busy = false;
+    state.panel.removeAttribute("aria-busy");
+    state.cancel.disabled = state.confirm.disabled = false;
+    state.confirm.textContent = "削除する";
+    if (!state.error.hidden) state.confirm.focus();
+  }
+}
 
 const HISTORY_STATUS_LABELS = {
   awaiting_review: "歌詞の確認待ち", queued: "開始待ち", running: "作成中", done: "完成", error: "失敗", canceled: "中止",
@@ -2565,9 +2695,9 @@ function historyButton(label, className = "") {
   return button;
 }
 
-function appendLyricEditAction(actions, job, statusContainer, className = "") {
+function appendLyricEditAction(actions, job, statusContainer, className = "", label = "歌詞を編集 ↗") {
   if (!job.editor_url || !editorPeer) return;
-  const edit = historyButton("歌詞を編集 ↗", `result-action action-edit ${className}`.trim());
+  const edit = historyButton(label, `result-action action-edit ${className}`.trim());
   edit.setAttribute("aria-label", "歌詞を編集（新しいタブで開きます）");
   const message = document.createElement("p");
   message.className = "history-meta";
@@ -2626,7 +2756,10 @@ function historyCard(job, index) {
   const status = document.createElement("span");
   status.className = `history-status history-status-${job.status || "unknown"}`;
   status.textContent = historyStatusLabel(job);
-  copy.append(title, wordlist, created, status);
+  const description = document.createElement("div");
+  description.className = "history-description";
+  description.append(title, wordlist, created, status);
+  copy.appendChild(description);
   if (complete && job.wordlist_exhausted) {
     const notice = document.createElement("p");
     notice.className = "history-meta";
@@ -2665,7 +2798,7 @@ function historyCard(job, index) {
       share.addEventListener("click", () => shareHistoryResult(jobIndex(), share));
       actions.appendChild(share);
     }
-    appendLyricEditAction(actions, job, copy, "history-edit-lyrics");
+    appendLyricEditAction(actions, job, copy, "history-edit-lyrics", "編集 ↗");
     copy.appendChild(actions);
     if (save) copy.appendChild(save.status);
   }
@@ -2682,6 +2815,7 @@ function historyCard(job, index) {
   mediaSlot.appendChild(thumb);
   main.append(mediaSlot, copy);
   card.appendChild(main);
+  appendHistoryDelete(card, copy, job);
   return card;
 }
 
@@ -6073,6 +6207,7 @@ document.addEventListener("keydown", event => {
 
 // 完成した動画をそのまま枠に出す。poster にサムネを敷くので絵が途切れない。
 function showBuilderVideo(job) {
+  showBuilderVideo.jobId = job.id;
   const video = freshBuilderVideo();
   // File共有を試せない環境だけはURLを直接再生する。対応候補では、共有用に
   // 先行取得したFileを再生にも共用し、同じMP4を二経路で読み込まない。
