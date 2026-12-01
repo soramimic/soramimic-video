@@ -434,9 +434,11 @@
   .history-description { min-width: 0; }
   .history-delete {
     display: inline-flex; align-items: center; justify-content: center;
-    flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; color: var(--danger);
+    flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0;
+    border: 0; background: transparent; color: var(--muted);
     --action-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18M9%206V4h6v2M5%206l1%2015h12l1-15M10%2010v7m4-7v7%22%2F%3E%3C%2Fsvg%3E");
   }
+  .history-delete:hover:not(:disabled) { color: var(--text); }
   .history-delete-confirm { padding: .8rem; border-top: 1px solid var(--border); background: var(--panel-2); }
   .history-delete-confirm p { margin: 0 0 .5rem; overflow-wrap: anywhere; }
   .history-delete-confirm button { min-height: 44px; }
