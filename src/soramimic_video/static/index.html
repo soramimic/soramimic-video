@@ -431,7 +431,6 @@
   .history-media audio { display: block; width: calc(100% - 1rem); height: 3.5rem; }
   .history-copy { min-width: 0; padding: .7rem; }
   .history-copy h3 { margin: 0 0 .25rem; font-size: 1rem; overflow-wrap: anywhere; }
-  .history-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; }
   .history-description { min-width: 0; }
   .history-delete {
     display: inline-flex; align-items: center; justify-content: center;
@@ -450,6 +449,7 @@
   .history-status-done { color: var(--accent); }
   .history-status-error { color: var(--danger); }
   .history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin-top: .55rem; }
+  .history-actions > .history-delete { flex: 0 0 44px; margin-inline-start: auto; }
   .history-player-msg {
     position: absolute; right: .5rem; bottom: .5rem; left: .5rem; margin: 0; padding: .35rem;
     border-radius: 6px; background: #111827dd; color: #fff; font-size: .78rem; text-align: center;
@@ -2566,16 +2566,19 @@ let preparedHistoryShare = null;
 const historyDeleteStates = new Map();
 const historyDeletedIds = new Set();
 
-function appendHistoryDelete(card, description, job) {
+function appendHistoryDelete(card, copy, job) {
   if (!job.id || !["done", "error", "canceled"].includes(job.status)) return;
-  const heading = document.createElement("div");
-  heading.className = "history-heading";
-  description.replaceWith(heading);
+  let toolbar = copy.querySelector(".history-actions");
+  if (!toolbar) {
+    toolbar = document.createElement("div");
+    toolbar.className = "history-actions";
+    copy.appendChild(toolbar);
+  }
   const button = historyButton("", "history-delete");
   button.title = "生成結果を削除";
   button.setAttribute("aria-label", `${job.song_label || "曲"}の生成結果を削除`);
   button.setAttribute("aria-expanded", "false");
-  heading.append(description, button);
+  toolbar.appendChild(button);
   button.addEventListener("click", () => {
     if (historyDeleteStates.has(job.id)) return;
     const panel = document.createElement("div");
@@ -2855,7 +2858,7 @@ function historyCard(job, index) {
   mediaSlot.appendChild(thumb);
   main.append(mediaSlot, copy);
   card.appendChild(main);
-  appendHistoryDelete(card, description, job);
+  appendHistoryDelete(card, copy, job);
   return card;
 }
 
